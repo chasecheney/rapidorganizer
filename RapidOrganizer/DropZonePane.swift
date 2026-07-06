@@ -19,6 +19,14 @@ private struct SeparatorDrag {
     var targetGap: Int?
 }
 
+/// Live state while a zone is being dragged to a new position.
+private struct ZoneDrag {
+    var zoneID: UUID
+    var zoneName: String
+    var location: CGPoint
+    var targetInsertion: Int?
+}
+
 /// The floating window's content: stack of drop zones, an "add zone" target,
 /// a separator palette, and a fixed status strip.
 /// Zones share the available height equally, but never shrink below 50 pt;
@@ -35,6 +43,7 @@ struct DropZonePane: View {
 
     @State private var frames: [Int: CGRect] = [:]
     @State private var drag: SeparatorDrag?
+    @State private var zoneDrag: ZoneDrag?
 
     var body: some View {
         GeometryReader { geo in
@@ -100,6 +109,8 @@ struct DropZonePane: View {
                                 value: [index: g.frame(in: .named("pane"))]
                             )
                         })
+                        .opacity(zoneDrag?.zoneID == zone.id ? 0.35 : 1)
+                        .gesture(zoneReorderGesture(zone: zone))
                 }
             }
         }
@@ -163,6 +174,52 @@ struct DropZonePane: View {
             }
     }
 
+    /// Reordering: drag a zone up or down; an insertion line shows where
+    /// it will land.
+    private func zoneReorderGesture(zone: DropZone) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .named("pane"))
+            .onChanged { value in
+                zoneDrag = ZoneDrag(
+                    zoneID: zone.id,
+                    zoneName: zone.name,
+                    location: value.location,
+                    targetInsertion: insertionIndex(for: value.location.y)
+                )
+            }
+            .onEnded { value in
+                defer { zoneDrag = nil }
+                if let insertion = insertionIndex(for: value.location.y) {
+                    appState.moveZone(zone.id, toInsertionIndex: insertion)
+                }
+            }
+    }
+
+    /// Where a zone dragged to `y` would be inserted: the number of zones
+    /// whose vertical midpoint sits above `y`.
+    private func insertionIndex(for y: CGFloat) -> Int? {
+        let count = appState.zones.count
+        guard count > 1 else { return nil }
+        var insertion = 0
+        for index in 0..<count {
+            guard let frame = frames[index] else { return nil }
+            if frame.midY < y { insertion += 1 }
+        }
+        return insertion
+    }
+
+    /// Y coordinate of the insertion line for `insertion`, in pane coordinates.
+    private func insertionLineY(for insertion: Int) -> CGFloat? {
+        let count = appState.zones.count
+        if insertion <= 0 {
+            return frames[0].map { $0.minY - spacing / 2 }
+        }
+        if insertion >= count {
+            return frames[count - 1].map { $0.maxY + spacing / 2 }
+        }
+        guard let above = frames[insertion - 1], let below = frames[insertion] else { return nil }
+        return (above.maxY + below.minY) / 2
+    }
+
     /// The gap boundary (between two adjacent zones) closest to `y`,
     /// within a 40 pt snap distance.
     private func nearestGap(to y: CGFloat) -> Int? {
@@ -219,6 +276,28 @@ struct DropZonePane: View {
                 .fill(Color.accentColor)
                 .frame(width: 60, height: 4)
                 .position(drag.location)
+                .allowsHitTesting(false)
+        }
+
+        if let zoneDrag {
+            // Insertion line where the zone would land.
+            if let insertion = zoneDrag.targetInsertion,
+               let y = insertionLineY(for: insertion) {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: paneSize.width - 24, height: 3)
+                    .position(x: paneSize.width / 2, y: y)
+                    .allowsHitTesting(false)
+            }
+
+            // Ghost label following the pointer.
+            Text(zoneDrag.zoneName)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.accentColor.opacity(0.85)))
+                .foregroundStyle(.white)
+                .position(zoneDrag.location)
                 .allowsHitTesting(false)
         }
     }
@@ -279,11 +358,16 @@ struct DropZoneView: View {
         .contextMenu {
             Button("Remove Zone") { appState.removeZone(zone) }
             Divider()
+            Button("Move Up") { appState.nudgeZone(zone.id, by: -1) }
+                .disabled(appState.zones.first?.id == zone.id)
+            Button("Move Down") { appState.nudgeZone(zone.id, by: 1) }
+                .disabled(appState.zones.last?.id == zone.id)
+            Divider()
             Button("Show in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([zone.folderURL])
             }
         }
-        .help("Drop files to move here. Hold ⌥ to copy. Right-click to remove.")
+        .help("Drop files to move here. Hold ⌥ to copy. Drag to reorder. Right-click for options.")
     }
 }
 

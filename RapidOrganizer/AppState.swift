@@ -42,6 +42,25 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Moves a zone so it ends up at `insertionIndex` (a position in the
+    /// current list, 0...count). Separators keep their gap positions.
+    func moveZone(_ id: UUID, toInsertionIndex insertionIndex: Int) {
+        guard let from = zones.firstIndex(where: { $0.id == id }) else { return }
+        var to = insertionIndex
+        if to > from { to -= 1 }
+        guard to != from, to >= 0, to < zones.count else { return }
+        let zone = zones.remove(at: from)
+        zones.insert(zone, at: to)
+    }
+
+    /// Swaps a zone with its neighbor (offset -1 = up, +1 = down).
+    func nudgeZone(_ id: UUID, by offset: Int) {
+        guard let from = zones.firstIndex(where: { $0.id == id }) else { return }
+        let to = from + offset
+        guard to >= 0, to < zones.count else { return }
+        zones.swapAt(from, to)
+    }
+
     // MARK: - Separators
 
     func separator(atGap gap: Int) -> ZoneSeparator? {

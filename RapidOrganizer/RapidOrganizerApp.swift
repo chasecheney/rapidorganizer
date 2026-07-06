@@ -5,10 +5,11 @@ struct RapidOrganizerApp: App {
     @StateObject private var appState = AppState()
 
     var body: some Scene {
-        WindowGroup {
+        Window("Rapid Organizer", id: "main") {
             ContentView()
                 .environmentObject(appState)
-                .frame(minWidth: 640, minHeight: 400)
         }
+        .defaultSize(width: 240, height: 460)
+        .windowResizability(.contentMinSize)
     }
 }

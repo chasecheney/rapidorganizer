@@ -87,37 +87,3 @@ enum FileOperations {
         return transferred
     }
 }
-
-/// Caches Finder-style file icons so scrolling large folders stays fast.
-enum IconCache {
-    private static let cache = NSCache<NSString, NSImage>()
-
-    static func icon(for url: URL) -> NSImage {
-        let key = url.path as NSString
-        if let cached = cache.object(forKey: key) { return cached }
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
-        cache.setObject(icon, forKey: key)
-        return icon
-    }
-}
-
-/// Watches a folder and fires `onChange` when its contents change,
-/// so the browser refreshes automatically after external edits.
-final class FolderMonitor {
-    private let source: DispatchSourceFileSystemObject
-
-    init?(url: URL, onChange: @escaping () -> Void) {
-        let fd = open(url.path, O_EVTONLY)
-        guard fd >= 0 else { return nil }
-        source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd,
-            eventMask: [.write, .rename, .delete],
-            queue: .main
-        )
-        source.setEventHandler(handler: onChange)
-        source.setCancelHandler { close(fd) }
-        source.resume()
-    }
-
-    deinit { source.cancel() }
-}

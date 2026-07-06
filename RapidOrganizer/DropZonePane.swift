@@ -10,6 +10,7 @@ struct DropZonePane: View {
     private let spacing: CGFloat = 6
     private let addTargetHeight: CGFloat = 56
     private let minZoneHeight: CGFloat = 50
+    private let statusHeight: CGFloat = 16
 
     var body: some View {
         GeometryReader { geo in
@@ -19,7 +20,6 @@ struct DropZonePane: View {
                         .frame(maxHeight: .infinity)
                 } else {
                     let count = CGFloat(appState.zones.count)
-                    let statusHeight: CGFloat = appState.statusMessage.isEmpty ? 0 : 22
                     let available = geo.size.height
                         - addTargetHeight
                         - statusHeight
@@ -40,13 +40,13 @@ struct DropZonePane: View {
                         .frame(height: addTargetHeight)
                 }
 
-                if !appState.statusMessage.isEmpty {
-                    Text(appState.statusMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(height: 16)
-                }
+                // Always reserved, so zones never resize when a message
+                // appears or disappears.
+                Text(appState.statusMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(height: statusHeight)
             }
             .padding(6)
         }

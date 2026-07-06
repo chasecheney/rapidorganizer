@@ -9,3 +9,10 @@ struct DropZone: Identifiable, Equatable {
     var name: String { folderURL.lastPathComponent }
     var path: String { folderURL.path }
 }
+
+/// A visual separator sitting in the gap above `zones[gap]`
+/// (so valid gaps are 1 ..< zones.count — always between two zones).
+struct ZoneSeparator: Identifiable, Equatable {
+    let id: UUID
+    var gap: Int
+}

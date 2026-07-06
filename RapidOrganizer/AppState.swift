@@ -4,10 +4,12 @@ import SwiftUI
 final class AppState: ObservableObject {
 
     @Published var zones: [DropZone] = [] { didSet { persistZones() } }
+    @Published var separators: [ZoneSeparator] = [] { didSet { persistSeparators() } }
     @Published var statusMessage: String = ""
 
     private var statusClearTask: Task<Void, Never>?
     private static let zonesKey = "RapidOrganizer.zonePaths"
+    private static let separatorsKey = "RapidOrganizer.separatorGaps"
 
     init() {
         restore()
@@ -26,7 +28,45 @@ final class AppState: ObservableObject {
     }
 
     func removeZone(_ zone: DropZone) {
-        zones.removeAll { $0.id == zone.id }
+        guard let index = zones.firstIndex(where: { $0.id == zone.id }) else { return }
+        zones.remove(at: index)
+        // Shift separators past the removed zone; drop any that no longer
+        // sit between two zones (or would collide after shifting).
+        var occupiedGaps = Set<Int>()
+        separators = separators.compactMap { separator in
+            var separator = separator
+            if separator.gap > index { separator.gap -= 1 }
+            guard isValidGap(separator.gap), !occupiedGaps.contains(separator.gap) else { return nil }
+            occupiedGaps.insert(separator.gap)
+            return separator
+        }
+    }
+
+    // MARK: - Separators
+
+    func separator(atGap gap: Int) -> ZoneSeparator? {
+        separators.first { $0.gap == gap }
+    }
+
+    func addSeparator(atGap gap: Int) {
+        guard isValidGap(gap), separator(atGap: gap) == nil else { return }
+        separators.append(ZoneSeparator(id: UUID(), gap: gap))
+    }
+
+    func moveSeparator(_ id: UUID, toGap gap: Int) {
+        guard isValidGap(gap),
+              let index = separators.firstIndex(where: { $0.id == id }),
+              separator(atGap: gap) == nil || separator(atGap: gap)?.id == id
+        else { return }
+        separators[index].gap = gap
+    }
+
+    func removeSeparator(_ id: UUID) {
+        separators.removeAll { $0.id == id }
+    }
+
+    private func isValidGap(_ gap: Int) -> Bool {
+        gap >= 1 && gap < zones.count
     }
 
     /// Moves (or copies) dropped URLs into the zone's folder.
@@ -59,12 +99,23 @@ final class AppState: ObservableObject {
         UserDefaults.standard.set(zones.map(\.path), forKey: Self.zonesKey)
     }
 
+    private func persistSeparators() {
+        UserDefaults.standard.set(separators.map(\.gap), forKey: Self.separatorsKey)
+    }
+
     private func restore() {
-        if let paths = UserDefaults.standard.stringArray(forKey: Self.zonesKey) {
+        let defaults = UserDefaults.standard
+        if let paths = defaults.stringArray(forKey: Self.zonesKey) {
             zones = paths
                 .map { URL(fileURLWithPath: $0) }
                 .filter { FileOperations.isDirectory($0) }
                 .map { DropZone(folderURL: $0) }
+        }
+        if let gaps = defaults.array(forKey: Self.separatorsKey) as? [Int] {
+            separators = Array(Set(gaps))
+                .sorted()
+                .filter { isValidGap($0) }
+                .map { ZoneSeparator(id: UUID(), gap: $0) }
         }
     }
 }

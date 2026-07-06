@@ -21,7 +21,8 @@ App Sandbox is disabled so the app can move files anywhere you can.
 - Drop files or folders onto a zone to **move** them into that folder — hold **⌥ Option** to **copy** instead.
 - Zones share the window height equally (never below 50 pt; the stack scrolls past that).
 - Right-click a zone to remove it (the folder itself is untouched), or to reveal it in Finder.
-- Zones are remembered between launches.
+- **Separators:** drag the small bar at the bottom of the window up between two zones to add a visual separator there. Drag a placed separator to move it, drag it back down to the bottom bar (it tints red) or right-click it to remove it.
+- Zones and separators are remembered between launches.
 
 ## Project layout
 

@@ -8,7 +8,8 @@ final class AppState: ObservableObject {
     @Published var statusMessage: String = ""
 
     private var statusClearTask: Task<Void, Never>?
-    private static let zonesKey = "RapidOrganizer.zonePaths"
+    private static let zoneBookmarksKey = "RapidOrganizer.zoneBookmarks"
+    private static let legacyZonesKey = "RapidOrganizer.zonePaths"
     private static let separatorsKey = "RapidOrganizer.separatorGaps"
 
     init() {
@@ -29,6 +30,9 @@ final class AppState: ObservableObject {
 
     func removeZone(_ zone: DropZone) {
         guard let index = zones.firstIndex(where: { $0.id == zone.id }) else { return }
+        // Balance the startAccessing... call made when the zone was restored
+        // from a security-scoped bookmark (harmless no-op otherwise).
+        zone.folderURL.stopAccessingSecurityScopedResource()
         zones.remove(at: index)
         // Shift separators past the removed zone; drop any that no longer
         // sit between two zones (or would collide after shifting).
@@ -114,8 +118,18 @@ final class AppState: ObservableObject {
 
     // MARK: - Persistence
 
+    /// Zones persist as security-scoped bookmarks: with App Sandbox on,
+    /// a raw path would be unreadable after relaunch — the bookmark carries
+    /// the user's original drag-in consent across launches.
     private func persistZones() {
-        UserDefaults.standard.set(zones.map(\.path), forKey: Self.zonesKey)
+        let bookmarks = zones.compactMap { zone in
+            try? zone.folderURL.bookmarkData(
+                options: .withSecurityScope,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        }
+        UserDefaults.standard.set(bookmarks, forKey: Self.zoneBookmarksKey)
     }
 
     private func persistSeparators() {
@@ -124,11 +138,31 @@ final class AppState: ObservableObject {
 
     private func restore() {
         let defaults = UserDefaults.standard
-        if let paths = defaults.stringArray(forKey: Self.zonesKey) {
+        if let bookmarks = defaults.array(forKey: Self.zoneBookmarksKey) as? [Data] {
+            zones = bookmarks.compactMap { data in
+                var isStale = false
+                guard let url = try? URL(
+                    resolvingBookmarkData: data,
+                    options: .withSecurityScope,
+                    relativeTo: nil,
+                    bookmarkDataIsStale: &isStale
+                ) else { return nil }
+                guard url.startAccessingSecurityScopedResource(),
+                      FileOperations.isDirectory(url) else { return nil }
+                return DropZone(folderURL: url)
+            }
+            if zones.count != bookmarks.count {
+                // Some folders are gone or inaccessible; rewrite storage.
+                persistZones()
+            }
+        } else if let paths = defaults.stringArray(forKey: Self.legacyZonesKey) {
+            // Pre-sandbox versions stored raw paths. Best effort: folders may
+            // not be accessible under the sandbox until dragged in again.
             zones = paths
                 .map { URL(fileURLWithPath: $0) }
                 .filter { FileOperations.isDirectory($0) }
                 .map { DropZone(folderURL: $0) }
+            defaults.removeObject(forKey: Self.legacyZonesKey)
         }
         if let gaps = defaults.array(forKey: Self.separatorsKey) as? [Int] {
             separators = Array(Set(gaps))

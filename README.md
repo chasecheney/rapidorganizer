@@ -12,7 +12,7 @@ A macOS rapid file organizer: a persistent floating window of drop zones. Drag f
 1. Open `RapidOrganizer.xcodeproj` in Xcode.
 2. Press **⌘R**.
 
-App Sandbox is disabled so the app can move files anywhere you can.
+The app runs in the App Sandbox (required for Mac App Store distribution). Drag-and-drop grants it access to the files and folders you hand it, and drop-zone folders are remembered across launches via security-scoped bookmarks.
 
 ## How to use
 
